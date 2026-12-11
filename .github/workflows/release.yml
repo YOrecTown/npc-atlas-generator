@@ -2,8 +2,14 @@ name: Foundry module release
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: npc-atlas-release
+  cancel-in-progress: false
 jobs:
   publish:
     permissions:
@@ -11,11 +17,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve release tag
+        run: |
+          set -eu
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$(node -p '"v"+require("./module.json").version')"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git checkout --detach "refs/tags/$tag"
+          printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
       - run: node --test tests/core.test.mjs tests/entry.test.mjs
       - name: Package and verify
         run: |
           set -eu
-          node -e 'const m=require("./module.json"), r=process.env.GITHUB_REPOSITORY, v=process.env.GITHUB_REF_NAME; const u="https://github.com/"+r+"/releases/"; if (m.id!=="npc-atlas-generator" || v!=="v"+m.version || m.manifest!==u+"latest/download/module.json" || m.download!==u+"download/"+v+"/npc-atlas-generator.zip") process.exit(1);'
+          node -e 'const m=require("./module.json"), r=process.env.GITHUB_REPOSITORY, v=process.env.RELEASE_TAG; const u="https://github.com/"+r+"/releases/"; if (m.id!=="npc-atlas-generator" || v!=="v"+m.version || m.manifest!==u+"latest/download/module.json" || m.download!==u+"download/"+v+"/npc-atlas-generator.zip") process.exit(1);'
           mkdir dist
           cp module.json dist/module.json
           git archive --format=zip --prefix=npc-atlas-generator/ -o dist/npc-atlas-generator.zip HEAD -- module.json README.md data scripts styles templates
@@ -24,4 +43,10 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/module.json dist/npc-atlas-generator.zip --verify-tag --title "NPC Atlas Generator $GITHUB_REF_NAME" --generate-notes --latest
+        run: |
+          set -eu
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release view "$RELEASE_TAG" --json assets --jq '[.assets[].name]|sort == ["module.json","npc-atlas-generator.zip"]' | grep -qx true
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" dist/module.json dist/npc-atlas-generator.zip --verify-tag --title "NPC Atlas Generator $RELEASE_TAG" --generate-notes --latest
