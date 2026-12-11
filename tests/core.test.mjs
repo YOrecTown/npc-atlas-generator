@@ -1,7 +1,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import {jobs,origins,params,pools,pick,generate,sourceCount} from "../scripts/core.mjs";
+import {jobs,origins,params,pools,pick,generate,sourceCount,geography} from "../scripts/core.mjs";
 const keys=p=>p.origins.map(r=>r.key);
 test("исходный атлас перенесён целиком",()=>{
  assert.deepEqual([jobs.length,origins.length,params.length],[976,654,81]);
@@ -51,4 +51,30 @@ test("генерация трёх NPC, профессии без повторо�
  assert.equal(new Set(r.map(x=>x.profession.id)).size,3);
  assert.ok(r.every(x=>x.origin.books.includes("rising")&&x.profession.family==="jobs-3"));
  assert.deepEqual(generate(pools({book:"rising",region:"bar"})),[]);
+});
+
+test("множественный выбор профессий объединяет разделы и отдельные записи",()=>{
+ const smith=jobs.find(j=>j.name==="Кузнец");
+ assert.ok(smith);
+ const p=pools({jobInclude:["jobs-7",smith.id],jobExclude:[smith.id]});
+ assert.ok(p.jobs.length>0&&p.jobs.every(j=>j.family==="jobs-7"));
+ const z=pools({jobInclude:[smith.id],jobExclude:[smith.family]});
+ assert.equal(z.jobs.length,0);assert.equal(z.issue,"jobs");
+});
+test("несколько исключений народов убирают и варианты написания",()=>{
+ const p=pools({kind:"all",originExclude:["human","sea elf","kender"]});
+ assert.ok(!p.origins.some(r=>["human","sea elf","kender"].includes(r.key)));
+});
+test("подводные встречи на Побережье Мечей доступны и при основном наборе",()=>{
+ const p=pools({region:"sword",terrain:"sea"});
+ for(const key of ["triton","sea elf","locathah","water genasi"])assert.ok(keys(p).includes(key));
+ assert.equal(generate(p).length,3);
+ assert.ok(pools({region:"sword",terrain:"coast"}).origins.some(r=>r.key==="sea elf"));
+});
+test("справочник работает в обе стороны и обозначает пробелы",()=>{
+ const p=geography({region:"sword",terrain:"sea",q:"морские эльфы"});
+ assert.equal(p.length,1); assert.ok(p[0].places.some(x=>x.includes("Побережье Мечей")));
+ assert.ok(p[0].environments.includes("Под водой"));
+ assert.ok(geography().some(r=>!r.places.length&&!r.environments.length));
+ assert.deepEqual(geography({region:"bar",terrain:"sea"}),[]);
 });

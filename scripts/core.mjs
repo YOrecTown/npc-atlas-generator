@@ -31,15 +31,35 @@ const regionTables=Object.fromEntries(Object.entries(regions).map(([id,[,,table]
 const terrainTables=Object.fromEntries(Object.entries(terrains).map(([id,[,entries]])=>[id,Object.fromEntries(entries.split("|").map(e=>{const [key,value]=e.split(":");return [normalize(key),Number(value)];}))]));
 export const regionOptions=Object.entries(regions).map(([id,[name,setting]])=>[id,name+" ("+setting+")"]);
 export const terrainOptions=Object.entries(terrains).map(([id,[name]])=>[id,name]);
-const matches=(search,text)=>search.every(term=>text.includes(term));
-export function pools({q="",book="",setting="",region="",terrain="",job="",kind="playable",weighted=true}={}) {
-  const tokens=normalize(q).split(/\s+/).filter(Boolean);
+export const matches=(search,text)=>search.every(term=>text.includes(term));
+export const splitQuery=q=>normalize(q).split(/\s+/).filter(Boolean);
+export const uniqueOrigins=[...new Map([...origins].reverse().map(r=>[r.key,r])).values()]
+  .sort((a,b)=>a.name.localeCompare(b.name,"ru"));
+export const professionOptions=[
+ ...jobOptions.map(([id,label])=>({id,label:"Раздел: "+label})),
+ ...[...jobs].sort((a,b)=>a.name.localeCompare(b.name,"ru")).map(j=>({id:j.id,label:j.name+" · "+j.category}))
+];
+export const originOptions=uniqueOrigins.map(r=>({id:r.key,label:r.name}));
+export function geography({q="",region="",terrain=""}={}) {
+  const tokens=splitQuery(q);
+  const rt=regionTables[region],tt=terrainTables[terrain];
+  return uniqueOrigins.flatMap(r=>{
+    if((rt&&!rt[r.key])||(tt&&!tt[r.key]))return [];
+    const places=regionOptions.filter(([id])=>regionTables[id][r.key]>0).map(([,label])=>label);
+    const environments=terrainOptions.filter(([id])=>terrainTables[id][r.key]>0).map(([,label])=>label);
+    if(!matches(tokens,normalize([r.query,...places,...environments].join(" "))))return [];
+    return [{...r,places,environments,regionWeight:rt?.[r.key],terrainWeight:tt?.[r.key]}];
+  });
+}
+export function pools({q="",book="",setting="",region="",terrain="",job="",jobInclude=[],jobExclude=[],originExclude=[],kind="playable",weighted=true}={}) {
+  const tokens=splitQuery(q);
   const rt=regionTables[region]; const tt=terrainTables[terrain];
   const wantedBook=r=>!book||(book==="unknown"?!r.books.length:r.books.includes(book));
-  const rr=origins.filter(r=>(kind!=="playable"||r.family==="races-1"||r.books.some(id=>id!=="mm25"))
+  const excludes=new Set(originExclude); const allowJobs=new Set(jobInclude); const blockJobs=new Set(jobExclude);
+  const rr=origins.filter(r=>!excludes.has(r.key)&&(kind!=="playable"||r.family==="races-1"||r.books.some(id=>id!=="mm25"))
     && wantedBook(r) && (!setting||r.settings.includes(setting))
     && (!rt||rt[r.key]>0) && (!tt||tt[r.key]>0));
-  const jj=jobs.filter(j=>!job||j.family===job);
+  const jj=jobs.filter(j=>(!job||j.family===job)&&(!allowJobs.size||allowJobs.has(j.family)||allowJobs.has(j.id))&&!blockJobs.has(j.family)&&!blockJobs.has(j.id));
   const rm=rr.filter(r=>matches(tokens,r.query));
   const jm=jj.filter(j=>matches(tokens,j.query));
   // Поиск по одной колонке не опустошает другую; при отсутствии совпадений покажи пустой результат.
@@ -48,7 +68,7 @@ export function pools({q="",book="",setting="",region="",terrain="",job="",kind=
   const weightedOrigins=[...new Map(selectedOrigins.map(r=>[r.key,r])).values()].map(r=>({...r,weight:weighted?(rt?.[r.key]??1)*(tt?.[r.key]??1):1}));
   const total=weightedOrigins.reduce((n,r)=>n+r.weight,0);
   return {origins:weightedOrigins.map(r=>({...r,chance:100*r.weight/total})),
-    jobs:selectedJobs, matchesOrigins:rm, matchesJobs:jm, total};
+    jobs:selectedJobs, matchesOrigins:rm, matchesJobs:jm, total, issue:!rr.length?"origins":(!jj.length?"jobs":(!selectedOrigins.length||!selectedJobs.length?"query":null))};
 }
 export function pick(list,random=Math.random,skip="") {
   const filtered=list.filter(x=>x.id!==skip);

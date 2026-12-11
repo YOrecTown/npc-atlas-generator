@@ -2,7 +2,7 @@
   "id": "npc-atlas-generator",
   "title": "Генератор NPC",
   "description": "Поиск по атласу и генерация NPC с фильтрами по источникам, регионам и местности.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibility": {
     "minimum": "14"
   },
@@ -14,5 +14,5 @@
   ],
   "url": "https://github.com/YOrecTown/npc-atlas-generator",
   "manifest": "https://github.com/YOrecTown/npc-atlas-generator/releases/latest/download/module.json",
-  "download": "https://github.com/YOrecTown/npc-atlas-generator/releases/download/v0.1.0/npc-atlas-generator.zip"
+  "download": "https://github.com/YOrecTown/npc-atlas-generator/releases/download/v0.1.1/npc-atlas-generator.zip"
 }

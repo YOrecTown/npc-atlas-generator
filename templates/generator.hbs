@@ -1,5 +1,10 @@
 
 <section class="nag" aria-label="Генератор NPC">
+  <nav class="nag-actions nag-tabs" aria-label="Разделы генератора">
+    <button type="button" data-nag="generator" aria-pressed="true">Генератор</button>
+    <button type="button" data-nag="geography" aria-pressed="false">Кто где встречается</button>
+  </nav>
+  <div data-nag-panel="generator">
   <div class="nag-filters">
     <label class="nag-search">Поиск по названию и категории
       <input type="search" data-filter="q" placeholder="Например: калаштар, dwarf, кузнец">
@@ -8,9 +13,17 @@
     <label>Сеттинг публикации <select data-filter="setting"></select></label>
     <label>Регион встречи <select data-filter="region"></select></label>
     <label>Местность <select data-filter="terrain"></select></label>
-    <label>Профессия: раздел <select data-filter="job"></select></label>
     <label>Кого включать <select data-filter="kind"></select></label>
   </div>
+  <details class="nag-list nag-multi">
+    <summary class="nag-multi-summary">Профессии и исключения</summary>
+    <div class="nag-picker-list">
+      <section data-picker="jobInclude"><h3>Включить профессии</h3><div class="nag-chips"></div><input type="search" data-picker-query="jobInclude" aria-label="Найти профессию или раздел для включения" placeholder="Например: кузнец или ремесло"><div class="nag-options"></div></section>
+      <section data-picker="jobExclude"><h3>Исключить профессии</h3><div class="nag-chips"></div><input type="search" data-picker-query="jobExclude" aria-label="Найти профессию или раздел для исключения" placeholder="Например: оружейник"><div class="nag-options"></div></section>
+      <section data-picker="originExclude"><h3>Исключить народы и существ</h3><div class="nag-chips"></div><input type="search" data-picker-query="originExclude" aria-label="Найти народ или существо для исключения" placeholder="Например: тритон или elf"><div class="nag-options"></div></section>
+    </div>
+    <p class="nag-help">Можно выбирать несколько пунктов. Включённые профессии объединяются; исключения имеют приоритет.</p>
+  </details>
   <div class="nag-actions">
     <button type="button" class="nag-primary" data-nag="roll"><i class="fa-solid fa-dice" aria-hidden="true"></i> Сгенерировать 3 NPC</button>
     <button type="button" data-nag="weighted" aria-pressed="true"></button>
@@ -25,4 +38,15 @@
   <p class="nag-help">Книга и сеттинг берутся из источников публикации. Регион и местность задают авторские наборы встреч, а не официальные проценты. При двух фильтрах берётся их пересечение; в режиме местных шансов веса перемножаются.</p>
   <p class="nag-help"><a href="https://www.dndbeyond.com/species" target="_blank" rel="noopener noreferrer">Каталог народов D&amp;D Beyond</a> · <a href="https://www.dndbeyond.com/sources/dnd/mm-2024" target="_blank" rel="noopener noreferrer">Оглавление Monster Manual</a></p>
   <div class="nag-copy"></div>
+  </div>
+  <div data-nag-panel="geography" hidden>
+    <div class="nag-filters">
+      <label class="nag-search">Народ, существо или место <input type="search" data-geo="q" placeholder="Например: морские эльфы или Корвайр"></label>
+      <label>Регион <select data-geo="region"></select></label>
+      <label>Местность <select data-geo="terrain"></select></label>
+    </div>
+    <p class="nag-help">Это справочник по настройкам генератора, не по всем каноническим местам обитания. Неразмеченная запись не означает, что народ здесь не встречается.</p>
+    <p role="status" class="nag-geo-status"></p>
+    <div class="nag-geo-results"></div>
+  </div>
 </section>

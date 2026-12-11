@@ -1,15 +1,17 @@
 
-import {bookOptions,settingOptions,jobOptions,regionOptions,terrainOptions,pools,generate,pick,bookLabel,jobs,origins,sourceCount} from "./core.mjs";
+import {bookOptions,settingOptions,regionOptions,terrainOptions,pools,generate,pick,bookLabel,jobs,origins,sourceCount,geography,professionOptions,originOptions,normalize,splitQuery,matches} from "./core.mjs";
 
 const ID="npc-atlas-generator";
-const defaults={q:"",book:"",setting:"",region:"",terrain:"",job:"",kind:"playable",weighted:true};
+const defaults={q:"",book:"",setting:"",region:"",terrain:"",jobInclude:[],jobExclude:[],originExclude:[],kind:"playable",weighted:true};
 const opts={
  book:[["","Все книги"],["unknown","Источник не размечен"],...bookOptions],
  setting:[["","Любой"],...settingOptions.map(x=>[x,x])],
  region:[["","Любой"],...regionOptions], terrain:[["","Любая"],...terrainOptions],
- job:[["","Все профессии"],...jobOptions],
  kind:[["playable","Основные и книжные играбельные"],["all","Весь атлас, включая чудовищ"]]
 };
+const pickers={jobInclude:professionOptions,jobExclude:professionOptions,originExclude:originOptions};
+const pickerIndexes=Object.fromEntries(Object.entries(pickers).map(([k,arr])=>[k,new Map(arr.map(row=>[row.id,row.label]))]));
+const newGeo=()=>({q:"",region:"",terrain:""});
 const el=(tag,val="",cls="")=>{const n=document.createElement(tag);n.textContent=val;if(cls)n.className=cls;return n;};
 const button=(text,action,index)=>{const b=el("button",text);b.type="button";b.dataset.nag=action;if(index!==undefined)b.dataset.index=index;return b;};
 const number=new Intl.NumberFormat("ru",{maximumFractionDigits:2});
@@ -22,6 +24,9 @@ export class NPCAtlasGenerator extends HandlebarsApplicationMixin(ApplicationV2)
  static DEFAULT_OPTIONS={id:ID,classes:[ID],window:{title:"Генератор NPC",resizable:true},position:{width:670,height:680}};
  static PARTS={main:{template:"modules/"+ID+"/templates/generator.hbs"}};
  filters={...defaults};
+ geo=newGeo();
+ tab="generator";
+ geoLimit=50;
  results=[];
  limits={origins:35,jobs:35};
  _onRender(context,options) {
@@ -32,8 +37,19 @@ export class NPCAtlasGenerator extends HandlebarsApplicationMixin(ApplicationV2)
      const select=root.querySelector('[data-filter="'+key+'"]');
      select.replaceChildren(...values.map(([value,label])=>new Option(label,value)));
    }
+   for(const key of ["region","terrain"]){
+     root.querySelector('[data-geo="'+key+'"]').replaceChildren(...opts[key].map(([value,label])=>new Option(label,value)));
+   }
+   for(const input of root.querySelectorAll("[data-geo]"))input.value=this.geo[input.dataset.geo];
    this.syncControls(root);
+   this.showTab(root);
+   this.refreshPickers(root);
+   this.refreshGeo(root);
    root.oninput=e=>{
+     const gp=e.target.dataset.geo;
+     if(gp){this.geo[gp]=e.target.value;this.geoLimit=50;this.refreshGeo(root);return;}
+     const picker=e.target.dataset.pickerQuery;
+     if(picker){this.refreshPicker(root,picker);return;}
      const key=e.target.dataset.filter;
      if(!key)return;
      this.filters[key]=e.target.value;
@@ -46,10 +62,26 @@ export class NPCAtlasGenerator extends HandlebarsApplicationMixin(ApplicationV2)
      const b=e.target.closest("[data-nag]");
      if(!b||!root.contains(b))return;
      const action=b.dataset.nag;
+     if(action==="generator"||action==="geography"){
+       this.tab=action;
+       this.showTab(root);
+       if(action==="geography")this.refreshGeo(root);
+       return;
+     }
+     if(action==="more-geo"){this.geoLimit+=50;this.refreshGeo(root);return;}
+     if(action==="picker-add"||action==="picker-remove"){
+       const {picker,id}=b.dataset;
+       if(!pickerIndexes[picker]?.has(id))return;
+       const picked=new Set(this.filters[picker]);
+       if(action==="picker-add")picked.add(id);else picked.delete(id);
+       this.filters[picker]=[...picked];
+       this.results=[];this.limits={origins:35,jobs:35};
+       this.refreshPickers(root);this.refresh(root);return;
+     }
      const pool=pools(this.filters);
      if(action==="copy"){void this.copy(root,this.results[Number(b.dataset.index)]);return;}
      switch(action){
-       case "reset":this.filters={...defaults};this.results=[];this.limits={origins:35,jobs:35};this.syncControls(root);break;
+       case "reset":this.filters={...defaults};this.results=[];this.limits={origins:35,jobs:35};this.syncControls(root);for(const q of root.querySelectorAll("[data-picker-query]"))q.value="";this.refreshPickers(root);break;
        case "weighted":this.filters.weighted=!this.filters.weighted;this.results=[];break;
        case "roll":this.results=generate(pool);break;
        case "more-origins":this.limits.origins+=35;break;
@@ -66,6 +98,46 @@ export class NPCAtlasGenerator extends HandlebarsApplicationMixin(ApplicationV2)
    };
    this.refresh(root);
  }
+ showTab(root){
+   for(const panel of root.querySelectorAll("[data-nag-panel]"))panel.hidden=panel.dataset.nagPanel!==this.tab;
+   for(const toggle of root.querySelectorAll(".nag-tabs button"))toggle.setAttribute("aria-pressed",String(toggle.dataset.nag===this.tab));
+ }
+ refreshPicker(root,key){
+   const parent=root.querySelector('[data-picker="'+key+'"]');
+   const chosen=new Set(this.filters[key]);
+   const query=splitQuery(parent.querySelector("input").value);
+   const item=(id,label,remove=false)=>{
+     const b=button(label+(remove?" ×":""),remove?"picker-remove":"picker-add");
+     b.dataset.picker=key;b.dataset.id=id;b.title=remove?"Убрать: "+label:label;
+     return b;
+   };
+   parent.querySelector(".nag-chips").replaceChildren(...[...chosen].map(id=>item(id,pickerIndexes[key].get(id),true)));
+   const available=pickers[key].filter(x=>!chosen.has(x.id)&&matches(query,normalize(x.label)));
+   const list=parent.querySelector(".nag-options");
+   let entries=available.slice(0,30);
+   if(!query.length&&key!=="originExclude")entries=available.filter(x=>x.label.startsWith("Раздел: "));
+   list.replaceChildren(...entries.map(x=>item(x.id,x.label)));
+   if(!entries.length)list.append(el("small","Нет вариантов. Измени поиск.","nag-help"));
+   else if(available.length>entries.length)list.append(el("small","Введи название, чтобы найти остальные варианты.","nag-help"));
+ }
+ refreshPickers(root){
+   for(const key of Object.keys(pickers))this.refreshPicker(root,key);
+   const n=Object.keys(pickers).reduce((sum,key)=>sum+this.filters[key].length,0);
+   root.querySelector(".nag-multi-summary").textContent="Профессии и исключения"+(n?" ("+n+")":"");
+ }
+ refreshGeo(root){
+   const rows=geography(this.geo);
+   root.querySelector(".nag-geo-status").textContent=rows.length?"Найдено: "+rows.length:"Для такого сочетания пока нет записей. Попробуй убрать один фильтр.";
+   const zone=root.querySelector(".nag-geo-results");
+   zone.replaceChildren(...rows.slice(0,this.geoLimit).map(o=>{
+     const card=el("article");
+     card.append(el("h3",o.name),el("p","Регионы: "+(o.places.join(", ")||"не размечены")),
+       el("p","Местность: "+(o.environments.join(", ")||"не размечена")),
+       el("p",describe(o),"nag-help"));
+     return card;
+   }));
+   if(rows.length>this.geoLimit)zone.append(button("Показать ещё","more-geo"));
+ }
  syncControls(root){for(const input of root.querySelectorAll("[data-filter]"))input.value=this.filters[input.dataset.filter];}
  refresh(root){
    const pool=pools(this.filters);
@@ -76,7 +148,7 @@ export class NPCAtlasGenerator extends HandlebarsApplicationMixin(ApplicationV2)
    mode.setAttribute("aria-pressed",String(this.filters.weighted));
    mode.title="Когда выключено, все подходящие народы имеют равный шанс";
    status.textContent=(!pool.origins.length||!pool.jobs.length)
-     ?"Нет совместимых записей. Измени поиск или ослабь один из фильтров."
+     ?({origins:"Не осталось народов: ослабь регион, местность, книжные ограничения или исключения.",jobs:"Не осталось профессий: сними одно из исключений или добавь другие профессии.",query:"По этому запросу нет совпадений среди выбранных народов и профессий."}[pool.issue]??"Нет подходящих записей.")
      :"Подходит: "+pool.origins.length+" народов и существ · "+pool.jobs.length+" профессий. В атласе "+origins.length+" записей о народах и "+jobs.length+" профессий; источники указаны у "+sourceCount+" записей.";
    const zone=root.querySelector(".nag-results");
    root.querySelector(".nag-copy").replaceChildren();
