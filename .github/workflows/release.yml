@@ -1,0 +1,27 @@
+name: Foundry module release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/core.test.mjs tests/entry.test.mjs
+      - name: Package and verify
+        run: |
+          set -eu
+          node -e 'const m=require("./module.json"), r=process.env.GITHUB_REPOSITORY, v=process.env.GITHUB_REF_NAME; const u="https://github.com/"+r+"/releases/"; if (m.id!=="npc-atlas-generator" || v!=="v"+m.version || m.manifest!==u+"latest/download/module.json" || m.download!==u+"download/"+v+"/npc-atlas-generator.zip") process.exit(1);'
+          mkdir dist
+          cp module.json dist/module.json
+          git archive --format=zip --prefix=npc-atlas-generator/ -o dist/npc-atlas-generator.zip HEAD -- module.json README.md data scripts styles templates
+          unzip -tq dist/npc-atlas-generator.zip
+          unzip -p dist/npc-atlas-generator.zip npc-atlas-generator/module.json | cmp - dist/module.json
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/module.json dist/npc-atlas-generator.zip --verify-tag --title "NPC Atlas Generator $GITHUB_REF_NAME" --generate-notes --latest

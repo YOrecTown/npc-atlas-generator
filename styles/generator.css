@@ -1,0 +1,20 @@
+
+.npc-atlas-generator .window-content{overflow:auto}
+.nag{display:grid;gap:.55rem;align-content:start}
+.nag-filters,.nag-eligible,.nag-results{display:grid;gap:.55rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.nag-filters label{display:grid;gap:.22rem;min-width:0}
+.nag-filters :is(input,select){width:100%;min-width:0}
+.nag-search{grid-column:1/-1}
+.nag-actions{display:flex;flex-wrap:wrap;gap:.38rem;align-items:center}
+.nag-actions button,.nag-eligible button{width:auto;min-height:30px}
+.nag-status{font-weight:600;margin:.25rem 0}
+.nag-card,.nag-list{border:1px solid var(--color-border, #7777);border-radius:8px;padding:.65rem}
+.nag-card h3,.nag-eligible h3{margin:0 0 .35rem;font-size:1.04rem}
+.nag-card p,.nag-help{margin:.25rem 0}
+.nag-help{font-size:.83em;opacity:.82}
+.nag-list summary{cursor:pointer;font-weight:650}
+.nag-eligible{margin-top:.65rem}
+.nag-eligible ul{padding-inline-start:1.15rem}
+.nag-eligible small{display:block}
+.nag-copy textarea{width:100%;min-height:6rem}
+.nag [aria-pressed="true"],.nag .nag-primary{border-color:var(--color-warm-1,#ba702c)}
